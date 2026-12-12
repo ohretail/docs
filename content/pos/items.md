@@ -39,6 +39,12 @@ items and items with details still missing. Results come 50 at a time.
 The item opens on its own page. Choose **Edit item** to set its **Department**
 and anything else you skipped (see below).
 
+{{< callout type="tip" title="Adding many items at once?" >}}
+You can import a batch of items, choice items, departments, and pricing from a
+JSON or NDJSON file — or sync them from another Oh! Retail store. See
+[Catalog import, export, and sync](catalog-format.md).
+{{< /callout >}}
+
 ### Copy a similar item
 
 To add a product that's like one you already have, such as another flavor or

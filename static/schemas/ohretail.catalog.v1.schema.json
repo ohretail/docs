@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ohretail.com/schemas/ohretail.catalog.v1.schema.json",
+  "title": "ohretail.catalog v1",
+  "description": "Catalog exchange format for ohretail-pos (pos-ext): items, choice items, departments, categories, and product groups.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "mode", "records"],
+  "properties": {
+    "format": { "const": "ohretail.catalog" },
+    "version": { "const": 1 },
+    "mode": { "type": "string", "enum": ["upsert", "snapshot"] },
+    "scopes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/scope" }
+    },
+    "coverage": { "$ref": "#/$defs/coverage" },
+    "pricing_role": { "type": "string", "enum": ["authoritative", "suggested"] },
+    "source": { "$ref": "#/$defs/source" },
+    "matches": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/match" }]
+      }
+    },
+    "records": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/record" }
+    }
+  },
+  "$defs": {
+    "scope": {
+      "type": "string",
+      "enum": [
+        "core",
+        "pricing",
+        "barcodes",
+        "choices",
+        "tagalongs",
+        "vendors",
+        "departments",
+        "product_groups"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "all": { "type": "boolean" },
+        "departments": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "maxLength": 1000 }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 200 },
+        "exported_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "matched_via", "qty"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "matched_via": { "type": "string", "enum": ["sku", "item_id", "completed_upca"] },
+        "qty": { "$ref": "#/$defs/quantity" }
+      }
+    },
+    "ndjsonHeader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "format", "version", "mode"],
+      "properties": {
+        "kind": { "const": "header" },
+        "format": { "const": "ohretail.catalog" },
+        "version": { "const": 1 },
+        "mode": { "type": "string", "enum": ["upsert", "snapshot"] },
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/scope" }
+        },
+        "coverage": { "$ref": "#/$defs/coverage" },
+        "pricing_role": { "type": "string", "enum": ["authoritative", "suggested"] },
+        "source": { "$ref": "#/$defs/source" },
+        "matches": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/match" }]
+          }
+        }
+      }
+    },
+    "itemId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\\x00-\\x20\\x7f/?#%\\\\]+$",
+      "not": { "pattern": "^[Nn][Ee][Ww]$" }
+    },
+    "quantity": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1000000
+    },
+    "nonNegativeMoney": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10000000000
+    },
+    "itemPrice": {
+      "type": "number",
+      "minimum": -10000000000,
+      "maximum": 10000000000
+    },
+    "skuRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "qty": { "$ref": "#/$defs/quantity" }
+      }
+    },
+    "tagalongRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id"],
+      "properties": {
+        "item_id": { "$ref": "#/$defs/itemId" },
+        "qty": { "$ref": "#/$defs/quantity" }
+      }
+    },
+    "choiceOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id"],
+      "properties": {
+        "item_id": { "$ref": "#/$defs/itemId" },
+        "qty": { "$ref": "#/$defs/quantity" }
+      }
+    },
+    "vendorRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vendor"],
+      "properties": {
+        "vendor": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "vendor_number": { "type": "string", "maxLength": 200 },
+        "units_per_case": { "$ref": "#/$defs/quantity" },
+        "case_cost": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/nonNegativeMoney" }]
+        }
+      }
+    },
+    "fleetEligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "product_code", "unit"],
+      "properties": {
+        "category": { "type": "string", "enum": ["nonfuel", "fuel"] },
+        "product_code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "unit": { "type": "string", "enum": ["each", "gallon", "liter", "hour"] }
+      }
+    },
+    "paymentEligibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "snap": { "type": "boolean" },
+        "ebt_cash": { "type": "boolean" },
+        "fleet": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/fleetEligibility" }]
+        }
+      }
+    },
+    "departmentTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quantity", "kind"],
+      "properties": {
+        "quantity": { "$ref": "#/$defs/quantity" },
+        "kind": { "type": "string", "enum": ["percent", "amount"] },
+        "percent_bp": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "amount": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000000 }
+      }
+    },
+    "departmentDiscount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["per_item", "tiers"],
+      "properties": {
+        "per_item": { "type": "boolean" },
+        "tiers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/departmentTier" }
+        },
+        "excluded_item_ids": {
+          "type": "array",
+          "maxItems": 100000,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/itemId" }
+        }
+      }
+    },
+    "volumeTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["quantity", "unit_price"],
+      "properties": {
+        "quantity": { "$ref": "#/$defs/quantity" },
+        "unit_price": { "$ref": "#/$defs/nonNegativeMoney" }
+      }
+    },
+    "bottleDepositRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item_id", "mode"],
+      "properties": {
+        "item_id": { "$ref": "#/$defs/itemId" },
+        "mode": { "type": "string", "enum": ["per_size", "per_unit"] }
+      }
+    },
+    "categoryRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "name"],
+      "properties": {
+        "kind": { "const": "category" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 }
+      }
+    },
+    "departmentRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "department" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "name": { "type": "string", "maxLength": 200 },
+        "category": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 64 }] },
+        "role": { "type": "string", "enum": ["", "bottle_deposit"] },
+        "target_margin_bp": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 9999 }] },
+        "deposit_review": { "type": "boolean" },
+        "discount": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/departmentDiscount" }] }
+      }
+    },
+    "productGroupRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "name"],
+      "properties": {
+        "kind": { "const": "product_group" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "unit_price": { "$ref": "#/$defs/nonNegativeMoney" },
+        "mix_match": { "type": "boolean" },
+        "volume": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/volumeTier" }
+        },
+        "bundle_quantity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "bundle_price": { "$ref": "#/$defs/nonNegativeMoney" },
+        "bottle_deposit": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/bottleDepositRef" }] }
+      }
+    },
+    "itemRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "item" },
+        "id": { "$ref": "#/$defs/itemId" },
+        "name": { "type": "string", "maxLength": 500 },
+        "dept": { "type": "string", "maxLength": 1000 },
+        "price": { "$ref": "#/$defs/itemPrice" },
+        "cost": { "$ref": "#/$defs/nonNegativeMoney" },
+        "suggested_price": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/nonNegativeMoney" }] },
+        "vendor": { "type": "string", "maxLength": 200 },
+        "vendor_number": { "type": "string", "maxLength": 200 },
+        "dib_id": { "type": "string", "maxLength": 200 },
+        "prompt_price": { "type": "boolean" },
+        "prompt_quantity": { "type": "boolean" },
+        "target_margin_bp": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0, "maximum": 9999 }] },
+        "product_group": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 128 }] },
+        "skus": { "type": "array", "items": { "$ref": "#/$defs/skuRef" } },
+        "skus_mode": { "type": "string", "enum": ["merge", "replace"] },
+        "remove_skus": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "tagalongs": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/tagalongRef" } },
+        "vendors": { "type": "array", "items": { "$ref": "#/$defs/vendorRef" } },
+        "payment": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/paymentEligibility" }] },
+        "location": { "type": "string", "maxLength": 200 },
+        "scale_barcode_code": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9]{5}$" }] },
+        "label_barcode": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 80 }] },
+        "stock": { "type": "number", "minimum": -10000000000, "maximum": 10000000000 }
+      }
+    },
+    "choiceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "choice" },
+        "id": { "$ref": "#/$defs/itemId" },
+        "name": { "type": "string", "maxLength": 500 },
+        "dept": { "type": "string", "maxLength": 1000 },
+        "prompt_price": { "type": "boolean" },
+        "prompt_quantity": { "type": "boolean" },
+        "product_group": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 128 }] },
+        "skus": { "type": "array", "items": { "$ref": "#/$defs/skuRef" } },
+        "skus_mode": { "type": "string", "enum": ["merge", "replace"] },
+        "remove_skus": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "tagalongs": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/tagalongRef" } },
+        "scale_barcode_code": { "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9]{5}$" }] },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/choiceOption" }
+        }
+      }
+    },
+    "record": {
+      "oneOf": [
+        { "$ref": "#/$defs/categoryRecord" },
+        { "$ref": "#/$defs/departmentRecord" },
+        { "$ref": "#/$defs/productGroupRecord" },
+        { "$ref": "#/$defs/itemRecord" },
+        { "$ref": "#/$defs/choiceRecord" }
+      ]
+    }
+  }
+}
