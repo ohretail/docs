@@ -1,0 +1,379 @@
+---
+title: Catalog import, export, and sync
+linkTitle: Catalog import & format
+description: Import, export, and sync items, choice items, departments, and pricing using the ohretail.catalog v1 format.
+weight: 25
+status: pilot
+---
+
+Oh! Retail POS uses one open JSON format — `ohretail.catalog` v1 — for bulk
+catalog imports, catalog exports, AI-assisted catalog building, and syncing
+items between linked stores.
+
+{{< callout note >}}
+Catalog import, export, and store sync run on your store's main Oh! Retail site,
+not on an [installed register](local-register/_index.md). Changes you apply
+reach every installed register on its next sync.
+{{< /callout >}}
+
+## Import a catalog file
+
+Every import previews first so you can review every change before anything is
+saved.
+
+1. Open **Back Office → Catalog import & export**.
+2. Choose **Catalog file (.json or .ndjson)** and select your file (up to 16 MB).
+3. Under **Existing records**, choose **Update existing records** or **Add
+   missing records only (skip existing)**.
+4. Under **Scopes to accept**, check each part of the file you want to apply.
+   At least one scope must be checked.
+5. Choose **Preview import**. Oh! Retail checks the file against your live
+   catalog and lists what will be created, updated, skipped, or flagged without
+   saving anything.
+6. Review any warnings or errors, then choose **Apply import**.
+
+If you pick a different file or change any option after previewing, run
+**Preview import** again before applying. If your catalog changes between
+preview and apply, Oh! Retail refuses the save and asks you to preview again.
+
+{{< callout warning >}}
+**Include stock quantities** writes directly to stock history and can't be
+undone. **Allow moving barcodes on open receiving invoices** reassigns barcodes
+that appear on draft receiving invoices. Both stay off by default and ask you
+to confirm before saving.
+{{< /callout >}}
+
+## Prepare a file with AI
+
+Two buttons at the top of **Catalog import & export** give an AI assistant
+everything it needs to build a valid file for your store:
+
+- **Open store context JSON** (`/api/catalog/v1/context`) — lists your store's
+  current departments, categories, product groups, bottle-deposit items,
+  vendors, and deposit policy so the AI uses your exact IDs instead of
+  inventing new ones.
+- **Open JSON Schema** (`/api/catalog/v1/schema`, also downloadable here as
+  [ohretail.catalog.v1.schema.json](/schemas/ohretail.catalog.v1.schema.json)) —
+  the strict JSON Schema (Draft 2020-12) for the format.
+
+{{< callout type="tip" title="Recommended AI workflow" >}}
+1. Download **Open store context JSON** and the JSON Schema.
+2. Give both to your AI assistant along with your price list or vendor sheet,
+   and ask for an `ohretail.catalog` v1 `.json` file in `"mode": "upsert"`.
+3. Upload the file on **Catalog import & export** and run **Preview import**.
+4. Fix any flagged items, then choose **Apply import**.
+{{< /callout >}}
+
+## Export your catalog
+
+On **Back Office → Catalog import & export**, under **Export catalog**:
+
+1. Choose **File format**: **NDJSON stream (.ndjson)** for full catalogs and
+   syncing, or **JSON document (.json)** for smaller edits and AI tools.
+2. Choose **Export mode**: **Snapshot** (authoritative within the scopes you
+   select) or **Upsert** (patch-friendly; omits empty defaults).
+3. Optionally enter comma-separated department IDs in **Filter departments**.
+4. Choose **Scopes to include** and any **Additional options**.
+5. Choose **Download catalog**.
+
+When exporting for another store that has different bottle-deposit laws, check
+**Exclude bottle-deposit tagalongs and group deposits**.
+
+## Format specification (`ohretail.catalog` v1)
+
+Files are UTF-8 encoded in either of two shapes:
+
+- **JSON (`.json`)** — one JSON object with header fields and a `records` array.
+  Best for AI generation, small batches, and lookup responses.
+- **NDJSON (`.ndjson`)** — one JSON object per line. Line 1 is a header object
+  with `"kind": "header"`, followed by one record object per line. Best for
+  full-catalog exports and store-to-store sync.
+
+### Complete JSON example
+
+```json
+{
+  "format": "ohretail.catalog",
+  "version": 1,
+  "mode": "upsert",
+  "scopes": ["core", "pricing", "barcodes", "choices", "tagalongs", "departments", "product_groups"],
+  "records": [
+    {
+      "kind": "department",
+      "id": "drinks",
+      "name": "Cold Drinks",
+      "target_margin_bp": 3500
+    },
+    {
+      "kind": "department",
+      "id": "BotDep",
+      "name": "Bottle Deposits",
+      "role": "bottle_deposit"
+    },
+    {
+      "kind": "item",
+      "id": "BOTDEP-10",
+      "name": "Bottle Deposit 10c",
+      "dept": "BotDep",
+      "price": 0.10
+    },
+    {
+      "kind": "product_group",
+      "id": "pg-soda-cans",
+      "name": "12oz Soda Cans",
+      "unit_price": 1.49,
+      "mix_match": true,
+      "volume": [
+        { "quantity": 3, "unit_price": 1.25 }
+      ],
+      "bottle_deposit": { "item_id": "BOTDEP-10", "mode": "per_size" }
+    },
+    {
+      "kind": "item",
+      "id": "049000006346",
+      "name": "Cola 12oz Can",
+      "dept": "drinks",
+      "price": 1.49,
+      "cost": 0.62,
+      "vendor": "Valley Beverage",
+      "product_group": "pg-soda-cans",
+      "payment": { "snap": true, "ebt_cash": true }
+    },
+    {
+      "kind": "item",
+      "id": "049000006346-6PK",
+      "name": "Cola 12oz 6-Pack",
+      "dept": "drinks",
+      "price": 6.99,
+      "cost": 3.50,
+      "skus": [
+        { "code": "049000028904", "qty": 1 }
+      ],
+      "tagalongs": [
+        { "item_id": "BOTDEP-10", "qty": 6 }
+      ]
+    },
+    {
+      "kind": "choice",
+      "id": "choice:cola-12oz",
+      "name": "Cola 12oz",
+      "dept": "drinks",
+      "skus": [
+        { "code": "04963406", "qty": 1 }
+      ],
+      "options": [
+        { "item_id": "049000006346", "qty": 1 },
+        { "item_id": "049000006346-6PK", "qty": 1 }
+      ]
+    }
+  ]
+}
+```
+
+### NDJSON equivalent
+
+In `.ndjson`, line 1 replaces the outer wrapper with `"kind": "header"`, and
+every following line is one record:
+
+```json
+{"kind":"header","format":"ohretail.catalog","version":1,"mode":"snapshot","coverage":{"all":true},"source":{"id":"store-north"},"scopes":["core","pricing","barcodes"]}
+{"kind":"item","id":"049000006346","name":"Cola 12oz Can","dept":"drinks","price":1.49,"cost":0.62}
+```
+
+### Header fields
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | Yes | Must be `"ohretail.catalog"`. |
+| `version` | Yes | Must be `1`. |
+| `mode` | Yes | `"upsert"` or `"snapshot"`. |
+| `scopes` | No | List of scopes carried in the file. Defaults to all eight scopes if omitted. |
+| `coverage` | Snapshot | Declares what a snapshot covers: `{"all": true}` or `{"departments": ["drinks"]}`. |
+| `pricing_role` | No | `"authoritative"` (default) or `"suggested"`. Under `"suggested"`, existing store prices and costs are not overwritten and new items receive a `suggested_price` for review. |
+| `source` | Snapshot | Provenance metadata (`id` is required in `snapshot` mode): `{"id": "store-north", "name": "North Store", "exported_at": "2026-12-12T18:00:00Z"}`. |
+| `matches` | Lookup | Returned by unknown-barcode lookups, mapping each queried barcode to `{ "id", "matched_via", "qty" }` or `null`. |
+
+### Write modes: `upsert` vs. `snapshot`
+
+**`upsert`**
+: Partial updates and additions. Any field you omit stays untouched on existing
+  records. Pass `null` to clear a nullable field (such as `product_group`,
+  `payment`, or `target_margin_bp`). On `skus`, pass `"skus_mode": "merge"` to
+  add barcodes without replacing existing ones, and use `remove_skus` to delete
+  specific alternate barcodes.
+
+**`snapshot`**
+: Authoritative state for the active scopes and `coverage`. Omitted optional
+  fields within active scopes converge to empty/default values (for example,
+  omitting `tagalongs` clears non-deposit tagalongs when the `tagalongs` scope
+  is active). Records missing from a snapshot are never deleted automatically.
+
+### Scopes
+
+| Scope | What it controls |
+| --- | --- |
+| `core` | Item `name`, `dept`, `vendor`, `vendor_number`, `dib_id`, `prompt_price`, `prompt_quantity`, `payment` (`snap`, `ebt_cash`, `fleet`). |
+| `pricing` | Item `price`, `cost`, `target_margin_bp`; product-group `unit_price`, `mix_match`, `volume`, `bundle_quantity`, `bundle_price`; department `target_margin_bp` and `discount`. |
+| `barcodes` | Alternate barcodes in `skus` (`code`, `qty`) and `remove_skus`. |
+| `choices` | `choice` records, their `name`, `options`, and choice `prompt_price`/`prompt_quantity`. |
+| `tagalongs` | Item and choice `tagalongs`, and product-group `bottle_deposit`. |
+| `vendors` | Multi-vendor ordering rows in `vendors` (`vendor`, `vendor_number`, `units_per_case`, `case_cost`). |
+| `departments` | `category` records and `department` `name`, `category`, `role`, `deposit_review`. |
+| `product_groups` | `product_group` records and item/choice `product_group` membership. |
+
+Store-local fields (`location`, `scale_barcode_code`, `label_barcode`) and
+`stock` are never included in scopes and are ignored unless explicitly turned
+on during import.
+
+### Record kinds
+
+Records can appear in any order, though putting categories, departments, product
+groups, leaf items, and then choice items makes files easier to read.
+
+#### `category`
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | `"category"` | Required. |
+| `id` | string (1–64) | Required. |
+| `name` | string (1–100) | Required. |
+
+#### `department`
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | `"department"` | Required. |
+| `id` | string | Required; matches the item `dept` code. |
+| `name` | string | Display name shown on the register menu. |
+| `category` | string or `null` | References a `category` `id`. |
+| `role` | `""` or `"bottle_deposit"` | Marks a department as a bottle-deposit department. |
+| `target_margin_bp` | integer (0–9999) or `null` | Basis points (`3500` = 35%). |
+| `deposit_review` | boolean | Flags items in this department for deposit review. |
+| `discount` | object or `null` | `{ "per_item": bool, "tiers": [{ "quantity", "kind": "percent" \| "amount", "percent_bp" \| "amount" }], "excluded_item_ids": [...] }`. |
+
+#### `product_group`
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | `"product_group"` | Required. |
+| `id` | string (1–128) | Required. |
+| `name` | string (1–100) | Required. |
+| `unit_price` | number (≥ 0) | Set `0` to keep each item's own price while sharing group deals. |
+| `mix_match` | boolean | Whether items in the group combine toward volume/bundle tiers. |
+| `volume` | array (max 20) | `[{ "quantity": 3, "unit_price": 1.25 }]`. Each tier's `unit_price` must stay at or below the group's `unit_price` when set. |
+| `bundle_quantity` | integer (≥ 0) | Bundle size (for example `2` for "2 for $3.00"). |
+| `bundle_price` | number (≥ 0) | Total price for `bundle_quantity` units. |
+| `bottle_deposit` | object or `null` | `{ "item_id": "BOTDEP-10", "mode": "per_size" \| "per_unit" }`. |
+
+#### `item`
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | `"item"` | Required. |
+| `id` | item ID | Required. 1–64 chars, no whitespace or `/ ? # % \`, and not `new`. |
+| `name` | string | Required when creating a new item. |
+| `dept` | string | Department ID (`""` for Unassigned). |
+| `price` | number | Dollars, up to 2 decimal places. Negative values are allowed for deposit credits. |
+| `cost` | number (≥ 0) | Dollars, up to 4 decimal places. |
+| `suggested_price` | number (≥ 0) or `null` | Advisory price used when `pricing_role` is `"suggested"`. |
+| `vendor`, `vendor_number`, `dib_id` | string | Primary vendor fields. |
+| `prompt_price`, `prompt_quantity` | boolean | Cashier prompts at the register. |
+| `target_margin_bp` | integer (0–9999) or `null` | Item-level target margin in basis points. |
+| `product_group` | string or `null` | References a `product_group` `id`. |
+| `skus` | array | Alternate barcodes: `[{ "code": "049000028904", "qty": 1 }]`. `qty` defaults to `1` (use `24` for a 24-pack case barcode). |
+| `skus_mode` | `"replace"` or `"merge"` | Controls whether `skus` replaces or appends to existing alternate barcodes. |
+| `remove_skus` | array of strings | Specific alternate barcodes to remove in `upsert` mode. |
+| `tagalongs` | array (max 200) | `[{ "item_id": "BOTDEP-10", "qty": 6 }]`. Targets must be ordinary items without price/quantity prompts. |
+| `vendors` | array | Multi-vendor ordering rows: `[{ "vendor", "vendor_number", "units_per_case", "case_cost" }]`. |
+| `payment` | object or `null` | `{ "snap": bool, "ebt_cash": bool, "fleet": { "category": "nonfuel" \| "fuel", "product_code": "...", "unit": "each" \| "gallon" \| "liter" \| "hour" } \| null }`. |
+| `location` | string | Local-only (requires **Include local fields**). |
+| `scale_barcode_code` | 5 digits or `null` | Local-only; price-embedded scale product code. |
+| `label_barcode` | string or `null` | Local-only; barcode printed on shelf labels. |
+| `stock` | number | Stock-only (requires **Include stock quantities**). |
+
+#### `choice`
+
+A **choice** record represents a barcode or button that opens a picker on the
+register (see [One barcode, several choices](items.md#one-barcode-several-choices)).
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | `"choice"` | Required. |
+| `id` | item ID | Required. |
+| `name` | string | Required when creating a new choice. |
+| `dept` | string | Department ID. |
+| `options` | array (1–200) | Required when creating a choice: `[{ "item_id": "049000006346", "qty": 1 }]`. Can point to items or nested choices (no cycles). |
+| `skus`, `skus_mode`, `remove_skus` | array / string | Barcodes that open this choice at the register. |
+| `prompt_price`, `prompt_quantity` | boolean | Prompts shown when selecting this choice. |
+| `product_group`, `tagalongs`, `scale_barcode_code` | same as `item` | Optional choice-level attachments and scale code. |
+
+### Validation and safety rules
+
+- **Strict fields:** Unknown or misspelled field names — including inside
+  nested objects like `volume`, `skus`, `vendors`, `payment`, and `discount` —
+  are rejected so a typo can never silently turn a price or tier into `$0.00`.
+- **Plain JSON numbers:** Prices, costs, and quantities are JSON numbers (for
+  example `1.49`, not `"1.49"`). Money accepts up to 2 decimals for prices and
+  4 for costs; quantities accept up to 3 decimals.
+- **No barcode hijacking:** Importing a new item or alternate SKU never steals
+  a barcode already owned by another item.
+- **Choice barcode consistency:** When a choice claims a UPC-E or UPC-A
+  barcode, all UPC-E/UPC-A variants of that code stay routed to the choice so
+  scanning either barcode form behaves the same way at checkout.
+- **No-op safety:** Re-importing an identical file makes zero database writes.
+
+## Syncing between stores and barcode lookup
+
+Linked Oh! Retail stores can pull catalog updates from one another and look up
+unknown barcodes on **Back Office → Store catalog sync** (`/catalog/sync`).
+
+1. Pair the two stores on **Back Office → Partner links** first.
+2. Open **Back Office → Store catalog sync**, expand **Configure sync scopes,
+   conflict policy & lookup priority** on a linked store (administrator only),
+   and choose:
+   - **Sync direction** — **One-way inbound**, **One-way outbound**, or
+     **Bidirectional**.
+   - **Conflict policy (for inbound sync)** — **Review conflicts** (required
+     for bidirectional links) or **Remote wins** (one-way inbound only).
+   - **Pricing role when exposing exports / lookups** — **Suggested prices
+     only (hide private costs)** or **Authoritative sister-store prices &
+     costs**.
+   - **Unknown-barcode lookup priority** (`0` disables lookup; higher numbers
+     are queried first), accepted/exposed scopes, and an optional **Department
+     map** (one `remote_dept=local_dept` per line, such as `BEV=drinks`).
+3. Choose **Save sync settings**.
+4. Choose **Preview sync from …** to pull a snapshot and compare it against
+   the last synced baseline.
+5. For any conflicts or blocked records, choose how to handle them (leaving a
+   conflict unchecked keeps your store's current value for now), review your
+   choices under **Active selections**, choose **Re-preview with selections**,
+   and then **Apply sync**.
+
+Each store keeps its own item IDs. Retail barcodes (UPC-E, EAN-8, UPC-A,
+EAN-13, GTIN-14) match automatically across stores; internal non-barcode IDs
+are never auto-linked unless both stores already hold an identical record or an
+operator confirms the link.
+
+### Unknown barcode lookup
+
+When a linked store has a **Lookup priority** above `0`:
+
+- On **Store catalog sync**, paste up to 100 retail barcodes into **Unknown
+  barcode lookup** and choose **Look up barcodes** to preview and import matches
+  (including full choice subgraphs) without overwriting existing items.
+- On **New item**, choose **Look up barcode from linked stores** to prefill an
+  unknown product's name, vendor, mapped department, and price.
+
+Scale-priced barcodes and store-internal codes are never sent to peer stores.
+
+## Store API and CLI endpoints
+
+| Endpoint / command | Purpose |
+| --- | --- |
+| `GET /api/catalog/v1/schema` | Download the embedded JSON Schema (also at [/schemas/ohretail.catalog.v1.schema.json](/schemas/ohretail.catalog.v1.schema.json)). |
+| `GET /api/catalog/v1/context` | Download your store's departments, categories, product groups, deposit items, and vendors. |
+| `GET /catalog/export` | Download a `.json` or `.ndjson` export from your store session. |
+| `GET /api/catalog/v1/export` | Stream a snapshot `.ndjson` export to a paired store (partner bearer token). |
+| `POST /api/catalog/v1/import` | Dry-run preview (`apply=false`) or token-verified apply (`apply=true&plan_token=...`). |
+| `GET` / `POST /api/catalog/v1/lookup` | Query a paired store for 1–100 retail barcodes (partner bearer token). |
+| `run-app catalog context\|schema\|export\|validate\|import` | Local CLI commands for validation, scripting, and offline testing. |
