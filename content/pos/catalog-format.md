@@ -22,7 +22,8 @@ Every import previews first so you can review every change before anything is
 saved.
 
 1. Open **Back Office → Catalog import & export**.
-2. Choose **Catalog file (.json or .ndjson)** and select your file (up to 16 MB).
+2. Choose **Catalog file (.json or .ndjson)** to upload a file (up to 16 MB),
+   or paste the content directly into **Or paste JSON / NDJSON**.
 3. Under **Existing records**, choose **Update existing records** or **Add
    missing records only (skip existing)**.
 4. Under **Scopes to accept**, check each part of the file you want to apply.
@@ -43,26 +44,111 @@ that appear on draft receiving invoices. Both stay off by default and ask you
 to confirm before saving.
 {{< /callout >}}
 
-## Prepare a file with AI
+## Build and stage items with AI
 
-Two buttons at the top of **Catalog import & export** give an AI assistant
-everything it needs to build a valid file for your store:
+You can work with an AI assistant in two ways — either by downloading a starter
+pack for any chat app, or by connecting an MCP-compatible assistant directly so
+it can read your store data and load items straight into a confirmation screen.
 
-- **Open store context JSON** (`/api/catalog/v1/context`) — lists your store's
-  current departments, categories, product groups, bottle-deposit items,
-  vendors, and deposit policy so the AI uses your exact IDs instead of
-  inventing new ones.
+### Option 1: Use any chat AI (no setup)
+
+Three buttons at the top of **Back Office → Catalog import & export** give any
+chat assistant everything it needs to generate a valid file for your store:
+
+- **Download AI starter pack** (`/api/catalog/v1/starter-pack?download=1`) —
+  one JSON file combining your store's departments, categories, product groups,
+  bottle deposits, vendors, up to 20 sample items, authoring rules, and schema
+  link.
+- **Open store context JSON** (`/api/catalog/v1/context`) — just your store's
+  live departments, categories, product groups, bottle-deposit items, vendors,
+  and deposit policy.
 - **Open JSON Schema** (`/api/catalog/v1/schema`, also downloadable here as
   [ohretail.catalog.v1.schema.json](/schemas/ohretail.catalog.v1.schema.json)) —
   the strict JSON Schema (Draft 2020-12) for the format.
 
-{{< callout type="tip" title="Recommended AI workflow" >}}
-1. Download **Open store context JSON** and the JSON Schema.
-2. Give both to your AI assistant along with your price list or vendor sheet,
-   and ask for an `ohretail.catalog` v1 `.json` file in `"mode": "upsert"`.
-3. Upload the file on **Catalog import & export** and run **Preview import**.
-4. Fix any flagged items, then choose **Apply import**.
+{{< callout type="tip" title="Quick chat workflow" >}}
+1. Choose **Download AI starter pack**.
+2. Upload it to your AI chat alongside your vendor price list, invoice PDF, or
+   product notes, and ask for an `ohretail.catalog` v1 JSON document in
+   `"mode": "upsert"`.
+3. Paste the result into **Or paste JSON / NDJSON** (or upload it as a `.json`
+   file) and choose **Preview import**.
+4. Review the preview, then choose **Apply import**.
 {{< /callout >}}
+
+### Option 2: Connect an AI assistant directly (MCP & staged drafts)
+
+MCP clients that support custom Bearer headers (such as Claude Code, Codex, and
+Cursor) and custom HTTP scripts can connect directly to your store to inspect
+existing items, self-check their output, and stage a draft for your review.
+
+{{< callout note >}}
+**Assistants can never apply changes to your live catalog.** Scoped **Read &
+Stage** tokens only allow reading store data, running dry-run validation, and
+staging pending drafts. Stock quantities and open-receiving barcode moves are
+never pre-enabled on drafts. Changes only take effect when a signed-in employee
+reviews the live diff in a browser and chooses **Apply draft**.
+{{< /callout >}}
+
+#### 1. Create a Read & Stage token (administrator only)
+
+1. Open **Back Office → Catalog import & export** and scroll to **AI assistant
+   access (MCP & API)**.
+2. Enter a **New token name** (for example `Claude Code`) and choose **Expires
+   in days** (`0` for no expiration, up to `365`).
+3. Choose **Create Read & Stage token**.
+4. Copy the token (`pos_ai_…`) right away — Oh! Retail stores only a hash and
+   never shows the token again.
+
+Add the printed snippet to your MCP client configuration (you can use either
+`/api/catalog/v1/mcp` or `/mcp`):
+
+```json
+{
+  "mcpServers": {
+    "ohretail-catalog": {
+      "type": "http",
+      "url": "https://<your-store>/api/catalog/v1/mcp",
+      "headers": {
+        "Authorization": "Bearer pos_ai_<your-token>"
+      }
+    }
+  }
+}
+```
+
+#### 2. Let the assistant read, validate, and stage a draft
+
+Once connected, the assistant has four read-and-stage tools:
+
+| MCP tool | What it does |
+| --- | --- |
+| `catalog_context` | Reads your store's live departments, categories, product groups, deposit items, vendors, and deposit rules. |
+| `catalog_search` | Searches existing items and choices by name, ID, vendor, department, or barcode (including UPC-E/UPC-A variants) so the assistant matches your store's naming and avoids duplicates. |
+| `catalog_validate` | Runs a dry-run validation against your live catalog so the assistant can fix typos or barcode conflicts before bothering you. |
+| `catalog_stage_import` | Validates and saves a pending draft (up to 1 MB, expires in 72 hours, up to 20 pending drafts per store) and returns a direct review link. |
+
+#### 3. Review and confirm the draft
+
+1. Open the review link the assistant gives you — or open **Back Office →
+   Catalog import & export**, find the draft under **Pending drafts waiting for
+   review**, and choose **Review draft**.
+2. Inspect the live summary (`Create`, `Update`, `Unchanged`, warnings) and the
+   **Effective changes in this draft** table showing **Before → After** price,
+   name, barcode, tagalong, and choice-option changes. Choose **Download raw
+   payload** if you want to inspect the full JSON.
+3. Adjust **Existing records**, **Scopes to accept**, or **Additional options**
+   if needed, then choose **Re-preview with options**.
+4. Choose **Apply draft** to save everything atomically — or **Discard draft**
+   to throw it away without touching your catalog.
+
+If your catalog changes while you are reviewing a draft, Oh! Retail refuses the
+save, refreshes the preview, and asks you to review the updated diff before
+applying. Both applying and discarding immediately clear the stored payload.
+
+To cut off an assistant at any time, choose **Revoke** beside its token under
+**AI assistant access (MCP & API)**. Revoking a token immediately blocks future
+requests and discards any pending drafts that token staged.
 
 ## Export your catalog
 
@@ -366,14 +452,19 @@ When a linked store has a **Lookup priority** above `0`:
 
 Scale-priced barcodes and store-internal codes are never sent to peer stores.
 
-## Store API and CLI endpoints
+## Store API, MCP, and CLI endpoints
 
 | Endpoint / command | Purpose |
 | --- | --- |
 | `GET /api/catalog/v1/schema` | Download the embedded JSON Schema (also at [/schemas/ohretail.catalog.v1.schema.json](/schemas/ohretail.catalog.v1.schema.json)). |
-| `GET /api/catalog/v1/context` | Download your store's departments, categories, product groups, deposit items, and vendors. |
+| `GET /api/catalog/v1/context` | Download your store's departments, categories, product groups, deposit items, and vendors (session or `pos_ai_` token). |
+| `GET /api/catalog/v1/items` | Search existing items and choices by `q`, `dept`, or `barcode` (session or `pos_ai_` token). |
+| `GET /api/catalog/v1/starter-pack` | Download a combined store context + sample items + authoring rules bundle (session or `pos_ai_` token). |
+| `POST /api/catalog/v1/validate` | Dry-run validate a catalog document without saving (session or `pos_ai_` token). |
+| `POST /api/catalog/v1/drafts` | Validate and stage a pending draft for human review, returning its `review_url` (session or `pos_ai_` token). |
+| `POST /api/catalog/v1/mcp` (or `/mcp`) | Streamable HTTP MCP server exposing `catalog_context`, `catalog_search`, `catalog_validate`, and `catalog_stage_import` (`pos_ai_` bearer token). |
 | `GET /catalog/export` | Download a `.json` or `.ndjson` export from your store session. |
 | `GET /api/catalog/v1/export` | Stream a snapshot `.ndjson` export to a paired store (partner bearer token). |
-| `POST /api/catalog/v1/import` | Dry-run preview (`apply=false`) or token-verified apply (`apply=true&plan_token=...`). |
+| `POST /api/catalog/v1/import` | Token-verified catalog apply (`plan_token=...`, signed-in employee session only; returns `403` for `pos_ai_` tokens). |
 | `GET` / `POST /api/catalog/v1/lookup` | Query a paired store for 1–100 retail barcodes (partner bearer token). |
 | `run-app catalog context\|schema\|export\|validate\|import` | Local CLI commands for validation, scripting, and offline testing. |
