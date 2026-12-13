@@ -96,6 +96,9 @@ Colours, logos, and faces come from
 - `static/brand/wordmark-*.svg` and `static/favicon.svg` are the happy-eyed
   (`e2-happy`) wordmark and icon. `face-wide.svg` (404 page) and
   `face-brows.svg` (no search results) follow the "faces are for moments" rule.
+- `static/brand/docs-icon.svg` is the browser-tab icon: the same face on a
+  violet (`#6B4EFF`) tile, so Docs tabs stand apart from POS (orange), Manager
+  (ink) and Accounts (mint). `favicon.svg` stays orange for the hero and footer.
 
 The type matches ohretail.com: Archivo for text and IBM Plex Mono for code, both
 self-hosted under the SIL Open Font License (`static/fonts/`). The POS screenshots
