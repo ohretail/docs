@@ -16,7 +16,7 @@
 {{- if hugo.IsProduction | not }}
 <meta name="robots" content="noindex">
 {{- end }}
-<link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
+<link rel="icon" href="{{ "brand/docs-icon.svg" | relURL }}" type="image/svg+xml">
 <link rel="preload" href="{{ "fonts/archivo.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
 {{- $css := slice (resources.Get "css/tokens.css") (resources.Get "css/site.css") | resources.Concat "css/site.css" | minify | fingerprint }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
