@@ -1,7 +1,7 @@
 ---
 title: Catalog import, export, and sync
 linkTitle: Catalog import & format
-description: Import, export, and sync items, choice items, departments, and pricing using the ohretail.catalog v1 format.
+description: Import, export, and sync items, choice items, departments, pricing, and layered quick menus using the ohretail.catalog v1 format.
 weight: 25
 status: pilot
 ---
@@ -61,7 +61,7 @@ chat assistant everything it needs to generate a valid file for your store:
   link.
 - **Open store context JSON** (`/api/catalog/v1/context`) — just your store's
   live departments, categories, product groups, bottle-deposit items, vendors,
-  and deposit policy.
+  quick menus (and grid column count), and deposit policy.
 - **Open JSON Schema** (`/api/catalog/v1/schema`, also downloadable here as
   [ohretail.catalog.v1.schema.json](/schemas/ohretail.catalog.v1.schema.json)) —
   the strict JSON Schema (Draft 2020-12) for the format.
@@ -123,7 +123,7 @@ Once connected, the assistant has four read-and-stage tools:
 
 | MCP tool | What it does |
 | --- | --- |
-| `catalog_context` | Reads your store's live departments, categories, product groups, deposit items, vendors, and deposit rules. |
+| `catalog_context` | Reads your store's live departments, categories, product groups, deposit items, vendors, quick menus, and deposit rules. |
 | `catalog_search` | Searches existing items and choices by name, ID, vendor, department, or barcode (including UPC-E/UPC-A variants) so the assistant matches your store's naming and avoids duplicates. |
 | `catalog_validate` | Runs a dry-run validation against your live catalog so the assistant can fix typos or barcode conflicts before bothering you. |
 | `catalog_stage_import` | Validates and saves a pending draft (up to 1 MB, expires in 72 hours, up to 20 pending drafts per store) and returns a direct review link. |
@@ -135,8 +135,9 @@ Once connected, the assistant has four read-and-stage tools:
    review**, and choose **Review draft**.
 2. Inspect the live summary (`Create`, `Update`, `Unchanged`, warnings) and the
    **Effective changes in this draft** table showing **Before → After** price,
-   name, barcode, tagalong, and choice-option changes. Choose **Download raw
-   payload** if you want to inspect the full JSON.
+   name, barcode, tagalong, choice-option, and quick-menu changes (including any
+   choices being converted into quick menus). Choose **Download raw payload** if
+   you want to inspect the full JSON.
 3. Adjust **Existing records**, **Scopes to accept**, or **Additional options**
    if needed, then choose **Re-preview with options**.
 4. Choose **Apply draft** to save everything atomically — or **Discard draft**
@@ -273,7 +274,7 @@ every following line is one record:
 | `format` | Yes | Must be `"ohretail.catalog"`. |
 | `version` | Yes | Must be `1`. |
 | `mode` | Yes | `"upsert"` or `"snapshot"`. |
-| `scopes` | No | List of scopes carried in the file. Defaults to all eight scopes if omitted. |
+| `scopes` | No | List of scopes carried in the file. Defaults to all nine scopes if omitted. |
 | `coverage` | Snapshot | Declares what a snapshot covers: `{"all": true}` or `{"departments": ["drinks"]}`. |
 | `pricing_role` | No | `"authoritative"` (default) or `"suggested"`. Under `"suggested"`, existing store prices and costs are not overwritten and new items receive a `suggested_price` for review. |
 | `source` | Snapshot | Provenance metadata (`id` is required in `snapshot` mode): `{"id": "store-north", "name": "North Store", "exported_at": "2026-12-12T18:00:00Z"}`. |
@@ -306,6 +307,7 @@ every following line is one record:
 | `vendors` | Multi-vendor ordering rows in `vendors` (`vendor`, `vendor_number`, `units_per_case`, `case_cost`). |
 | `departments` | `category` records and `department` `name`, `category`, `role`, `deposit_review`. |
 | `product_groups` | `product_group` records and item/choice `product_group` membership. |
+| `quick_menus` | `quick_menu` records for layered touchscreen menus and converting choices into menus (import, export, and staged drafts; not included in store-to-store peer sync). |
 
 Store-local fields (`location`, `scale_barcode_code`, `label_barcode`) and
 `stock` are never included in scopes and are ignored unless explicitly turned
@@ -393,16 +395,88 @@ register (see [One barcode, several choices](items.md#one-barcode-several-choice
 | `prompt_price`, `prompt_quantity` | boolean | Prompts shown when selecting this choice. |
 | `product_group`, `tagalongs`, `scale_barcode_code` | same as `item` | Optional choice-level attachments and scale code. |
 
+#### `quick_menu`
+
+A **`quick_menu`** record builds or updates a layered touchscreen menu on the
+register (see [Arrange the register menu](quick-menu.md)) — for example
+**Feed → Chicken Feed → Layer Pellets 50#**. Use `quick_menu` for touchscreen
+navigation and keep `choice` for barcodes that open a picker when scanned.
+
+```json
+{
+  "kind": "quick_menu",
+  "id": "menu:feed",
+  "name": "Feed",
+  "background": "#1f4d2e",
+  "foreground": "#ffffff",
+  "tiles": [
+    { "menu": "menu:chicken" },
+    { "menu": "menu:horse" },
+    { "action": "account_payment" }
+  ]
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | `"quick_menu"` | Required. |
+| `id` | string (1–200) | Required. Matches an existing catalog department ID or custom menu ID, or creates a new custom menu with a stable internal ID (plain menu IDs never collide with item barcodes). |
+| `name` | string (1–100) | Required when creating a custom menu (unless omitted on `replaces_choice`, which inherits the choice's current name). Must be unique across custom menus. |
+| `hidden` | boolean | Whether the menu is hidden from the register's left sidebar. New custom menus linked from another menu default to `true` (clean submenu); top-level custom menus default to `false`. |
+| `background`, `foreground` | `#RRGGBB` or `""` | Optional tile/tab colors. Empty string follows the register theme. |
+| `tiles` | array (max 100,000) | Ordered tiles. Each tile sets **exactly one** of `"item"` (item or choice ID), `"menu"` (target quick menu ID), or `"action"` (`"account_payment"`). Pass both `"row"` and `"column"` for exact grid placement, or omit both to auto-flow across your store's configured columns. |
+| `tiles_mode` | `"replace"` or `"merge"` | Default `"replace"`. `"merge"` keeps existing tiles on the menu and places new tiles into the next open grid cells. |
+| `replaces_choice` | item ID | Converts an existing `choice` item (or an entire nested choice tree) into a layered quick menu in one atomic import (details below). |
+| `shortcut_code` | item ID | Optional register shortcut code exported on converted menus so snapshots round-trip cleanly into a fresh store without losing shortcut behavior. Rejected if any live or incoming product or barcode owns that code. |
+
+##### Converting choice trees into layered quick menus
+
+If your store has older nested choice items (such as **Feed → Chicken → Layer
+Pellets 50#**) and you want touchscreen menus instead, declare one `quick_menu`
+per choice with `replaces_choice`:
+
+```json
+{
+  "format": "ohretail.catalog",
+  "version": 1,
+  "mode": "upsert",
+  "records": [
+    { "kind": "quick_menu", "id": "FEED", "replaces_choice": "FEED" },
+    { "kind": "quick_menu", "id": "CHICKEN", "replaces_choice": "CHICKEN" }
+  ]
+}
+```
+
+When you apply the import, Oh! Retail:
+
+- **Inherits names and options automatically** when `name` or `tiles` is omitted,
+  turning any child choice converted in the same file into a submenu link tile
+  (and warning if a choice option had `qty != 1`, since quick-menu tiles always
+  ring up quantity 1).
+- **Rewires existing menu tiles** pointing at the converted choice into submenu
+  links at the exact same `(row, column)`.
+- **Keeps sales history intact:** hides the retired choice from the menu item
+  palette and removes its old choice options and barcodes, while preserving the
+  underlying item row for past receipts and reports.
+- **Protects active work:** blocks conversion if an unconverted parent choice
+  still references the choice, if the choice or any of its barcodes (including
+  Do It Best vendor numbers) appears on an open draft receiving invoice, or if
+  its code is owned as a barcode by another live product.
+
 ### Validation and safety rules
 
 - **Strict fields:** Unknown or misspelled field names — including inside
-  nested objects like `volume`, `skus`, `vendors`, `payment`, and `discount` —
-  are rejected so a typo can never silently turn a price or tier into `$0.00`.
+  nested objects like `volume`, `skus`, `vendors`, `payment`, `discount`, and
+  `tiles` — are rejected so a typo can never silently turn a price, tier, or
+  menu tile into an unintended value.
 - **Plain JSON numbers:** Prices, costs, and quantities are JSON numbers (for
   example `1.49`, not `"1.49"`). Money accepts up to 2 decimals for prices and
   4 for costs; quantities accept up to 3 decimals.
-- **No barcode hijacking:** Importing a new item or alternate SKU never steals
-  a barcode already owned by another item.
+- **No barcode hijacking:** Importing a new item, alternate SKU, or quick-menu
+  shortcut never steals a barcode already owned by another item or menu
+  shortcut.
+- **No submenu cycles:** Linking quick menus in a loop (such as `A → B → A` or
+  a self-link) is rejected during preview.
 - **Choice barcode consistency:** When a choice claims a UPC-E or UPC-A
   barcode, all UPC-E/UPC-A variants of that code stay routed to the choice so
   scanning either barcode form behaves the same way at checkout.

@@ -40,7 +40,8 @@
         "tagalongs",
         "vendors",
         "departments",
-        "product_groups"
+        "product_groups",
+        "quick_menus"
       ]
     },
     "coverage": {
@@ -337,13 +338,55 @@
         }
       }
     },
+    "quickMenuTile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "item": { "$ref": "#/$defs/itemId" },
+        "menu": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "action": { "type": "string", "enum": ["account_payment"] },
+        "row": { "type": "integer", "minimum": 0, "maximum": 999999 },
+        "column": { "type": "integer", "minimum": 0, "maximum": 5 }
+      },
+      "oneOf": [
+        { "required": ["item"] },
+        { "required": ["menu"] },
+        { "required": ["action"] }
+      ],
+      "dependentRequired": {
+        "row": ["column"],
+        "column": ["row"]
+      }
+    },
+    "quickMenuRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "quick_menu" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "hidden": { "type": "boolean" },
+        "background": { "type": "string", "pattern": "^(#[0-9a-fA-F]{6})?$" },
+        "foreground": { "type": "string", "pattern": "^(#[0-9a-fA-F]{6})?$" },
+        "tiles": {
+          "type": "array",
+          "maxItems": 100000,
+          "items": { "$ref": "#/$defs/quickMenuTile" }
+        },
+        "tiles_mode": { "type": "string", "enum": ["replace", "merge"] },
+        "replaces_choice": { "$ref": "#/$defs/itemId" },
+        "shortcut_code": { "$ref": "#/$defs/itemId" }
+      }
+    },
     "record": {
       "oneOf": [
         { "$ref": "#/$defs/categoryRecord" },
         { "$ref": "#/$defs/departmentRecord" },
         { "$ref": "#/$defs/productGroupRecord" },
         { "$ref": "#/$defs/itemRecord" },
-        { "$ref": "#/$defs/choiceRecord" }
+        { "$ref": "#/$defs/choiceRecord" },
+        { "$ref": "#/$defs/quickMenuRecord" }
       ]
     }
   }

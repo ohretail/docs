@@ -87,6 +87,13 @@ out again. If the inner menu shouldn't also have its own button down the left
 edge, select it and choose **Hide**. A hidden menu still opens from its link
 tile.
 
+{{< callout tip >}}
+To build large layered menus in bulk with an AI assistant — or convert older
+nested choice items into layered quick menus while preserving existing tile
+positions and sales history — use `quick_menu` records in
+[Catalog import, export, and sync](catalog-format.md#quick_menu).
+{{< /callout >}}
+
 ## Colors
 
 Tiles use the register's theme colors unless you choose your own. Select an item
